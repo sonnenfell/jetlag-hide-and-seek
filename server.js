@@ -2,6 +2,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { FileJsonSessionRepository } from './server/store/FileJsonSessionRepository.js';
+import {
+  computeLiveMaxReachability,
+  fetchNearbyStops,
+  fetchStopDepartures,
+} from './server/transit/reachabilityEngine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 try {
@@ -707,6 +712,81 @@ app.post('/api/routes', (req, res) => {
     fieldMask: 'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline',
     body: { origin, destination, travelMode },
   });
+});
+
+// FOSS Transit & Theoretical Max Reachability Endpoints
+app.get('/api/transit/stops', async (req, res) => {
+  const lat = Number(req.query.lat);
+  const lng = Number(req.query.lng);
+  const radius = Number(req.query.radius) || 2500;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return res.status(400).json({ error: 'Gültige Koordinaten (lat, lng) erforderlich.' });
+  }
+  try {
+    const stops = await fetchNearbyStops(lat, lng, radius);
+    return res.json({ stops });
+  } catch {
+    return res.status(502).json({ error: 'Haltestellenabfrage fehlgeschlagen.' });
+  }
+});
+
+app.get('/api/transit/departures', async (req, res) => {
+  const stopId = typeof req.query.stopId === 'string' ? req.query.stopId.trim() : '';
+  const duration = Number(req.query.duration) || 60;
+  if (!stopId) {
+    return res.status(400).json({ error: 'stopId erforderlich.' });
+  }
+  try {
+    const result = await fetchStopDepartures(stopId, duration);
+    return res.json(result);
+  } catch {
+    return res.status(502).json({ error: 'Abfahrtsabfrage fehlgeschlagen.' });
+  }
+});
+
+app.post('/api/transit/reachability', async (req, res) => {
+  const origin = req.body?.origin;
+  const durationMinutes = Number(req.body?.durationMinutes) || 45;
+  let allowedModes = Array.isArray(req.body?.allowedModes)
+    ? req.body.allowedModes
+    : ['rail', 'regional', 'sbahn', 'ubahn', 'tram', 'bus', 'ferry'];
+
+  if (
+    !origin ||
+    !Number.isFinite(origin.lat) ||
+    !Number.isFinite(origin.lng) ||
+    Math.abs(origin.lat) > 90 ||
+    Math.abs(origin.lng) > 180
+  ) {
+    return res.status(400).json({ error: 'Gültiger Startpunkt (origin.lat, origin.lng) erforderlich.' });
+  }
+
+  if (req.body?.sessionId) {
+    await repo.init();
+    const session = repo.state.sessions[req.body.sessionId];
+    if (session) {
+      if (!session.settings?.allowTransitReachability) {
+        return res.status(403).json({
+          error: 'Die automatische Maximal-Reichweiten-Berechnung ist in diesem Raum deaktiviert.',
+        });
+      }
+      if (Array.isArray(session.settings?.allowedTransitModes)) {
+        const roomSet = new Set(session.settings.allowedTransitModes);
+        allowedModes = allowedModes.filter((m) => roomSet.has(m));
+      }
+    }
+  }
+
+  try {
+    const result = await computeLiveMaxReachability({
+      origin,
+      durationMinutes,
+      allowedModes,
+    });
+    return res.json(result);
+  } catch {
+    return res.status(502).json({ error: 'Isochronen-Berechnung fehlgeschlagen.' });
+  }
 });
 
 const distDir = path.join(__dirname, 'dist');

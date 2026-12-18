@@ -792,6 +792,25 @@ h4 {
   display: block;
 }
 
+.departures-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.departure-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
 @media (max-width: 1040px) {
   .workspace-grid {
     grid-template-columns: 1fr;

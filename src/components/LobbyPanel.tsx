@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Compass,
   Crown,
   Play,
   Plus,
+  Search,
   Sliders,
   Sparkles,
   UserPlus,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import type {
   GameSession,
+  LatLng,
   OverlayMode,
   PlayerRole,
   SessionRegion,
@@ -24,6 +26,7 @@ import {
   scaleRegionParameters,
 } from '../core/game/regionScaler';
 import type { PluginKernel } from '../core/plugins/kernel';
+import { GeocodingClientAdapter } from '../core/adapters/geocoding/GeocodingClientAdapter';
 
 interface LobbyPanelProps {
   kernel: PluginKernel;
@@ -68,6 +71,7 @@ export function LobbyPanel({
   const rulesets: RulesetDefinition[] = kernel.listRulesets();
   const patches: PatchDefinition[] = kernel.listPatches();
   const regions: RegionPreset[] = kernel.listRegions();
+  const geocoding = useMemo(() => new GeocodingClientAdapter(), []);
 
   const [mode, setMode] = useState<'create' | 'join'>(initialJoinCode ? 'join' : 'create');
   const [hostName, setHostName] = useState('Spieler 1');
@@ -77,6 +81,12 @@ export function LobbyPanel({
   const [customCenterLng, setCustomCenterLng] = useState(13.405);
   const [customRadiusKm, setCustomRadiusKm] = useState(22);
   const [customRegionName, setCustomRegionName] = useState('Eigene Region');
+  const [customSuggestedStart, setCustomSuggestedStart] = useState<{
+    name: string;
+    position: LatLng;
+    reason: string;
+  } | null>(null);
+  const [customGeoBusy, setCustomGeoBusy] = useState(false);
 
   const [selectedRulesetId, setSelectedRulesetId] = useState<string>(rulesets[0]?.id ?? 'classic');
   const [selectedPatchIds, setSelectedPatchIds] = useState<string[]>(['patch.auto_overlay_clues']);
@@ -118,6 +128,55 @@ export function LobbyPanel({
     );
   };
 
+  const handleLookupCustomRegion = async () => {
+    if (!customRegionName.trim()) return;
+    setCustomGeoBusy(true);
+    setError(null);
+    try {
+      const results = await geocoding.searchPlaces(customRegionName, 'osm');
+      const target = results[0];
+      if (!target) {
+        setError('Keine passende Region gefunden.');
+        return;
+      }
+      setCustomCenterLat(Number(target.position.lat.toFixed(5)));
+      setCustomCenterLng(Number(target.position.lng.toFixed(5)));
+      setCustomRegionName(target.name);
+      const start = await geocoding.suggestStartPoint(target.position, customRadiusKm);
+      if (start) {
+        setCustomSuggestedStart({
+          name: start.name,
+          position: start.position,
+          reason: start.displayName,
+        });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Regionssuche fehlgeschlagen.');
+    } finally {
+      setCustomGeoBusy(false);
+    }
+  };
+
+  const handleSuggestCustomStart = async () => {
+    setCustomGeoBusy(true);
+    setError(null);
+    try {
+      const start = await geocoding.suggestStartPoint(
+        { lat: customCenterLat, lng: customCenterLng },
+        customRadiusKm
+      );
+      if (start) {
+        setCustomSuggestedStart({
+          name: start.name,
+          position: start.position,
+          reason: start.displayName,
+        });
+      }
+    } finally {
+      setCustomGeoBusy(false);
+    }
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -125,7 +184,12 @@ export function LobbyPanel({
     try {
       const region: SessionRegion =
         selectedRegionId === 'custom' || !currentPreset
-          ? buildCustomRegion(customRegionName, { lat: customCenterLat, lng: customCenterLng }, customRadiusKm)
+          ? buildCustomRegion(
+              customRegionName,
+              { lat: customCenterLat, lng: customCenterLng },
+              customRadiusKm,
+              customSuggestedStart ?? undefined
+            )
           : buildRegionFromPreset(currentPreset);
 
       await onCreateSession({
@@ -598,50 +662,79 @@ export function LobbyPanel({
             </div>
 
             {selectedRegionId === 'custom' && (
-              <div className="field-grid">
-                <div className="field">
-                  <label htmlFor="custom-reg-name">Regionsname</label>
-                  <input
-                    id="custom-reg-name"
-                    className="input"
-                    value={customRegionName}
-                    onChange={(e) => setCustomRegionName(e.target.value)}
-                  />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div className="field-grid">
+                  <div className="field">
+                    <label htmlFor="custom-reg-name">Ort / Regionsname</label>
+                    <input
+                      id="custom-reg-name"
+                      className="input"
+                      placeholder="Z. B. Köln, Zürich, Paris..."
+                      value={customRegionName}
+                      onChange={(e) => setCustomRegionName(e.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="custom-lat">Breitengrad (Lat)</label>
+                    <input
+                      id="custom-lat"
+                      type="number"
+                      step="0.001"
+                      className="input mono"
+                      value={customCenterLat}
+                      onChange={(e) => setCustomCenterLat(Number(e.target.value))}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="custom-lng">Längengrad (Lng)</label>
+                    <input
+                      id="custom-lng"
+                      type="number"
+                      step="0.001"
+                      className="input mono"
+                      value={customCenterLng}
+                      onChange={(e) => setCustomCenterLng(Number(e.target.value))}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="custom-rad">Radius (km)</label>
+                    <input
+                      id="custom-rad"
+                      type="number"
+                      min={2}
+                      max={1200}
+                      className="input mono"
+                      value={customRadiusKm}
+                      onChange={(e) => setCustomRadiusKm(Number(e.target.value))}
+                    />
+                  </div>
                 </div>
-                <div className="field">
-                  <label htmlFor="custom-lat">Breitengrad (Lat)</label>
-                  <input
-                    id="custom-lat"
-                    type="number"
-                    step="0.001"
-                    className="input mono"
-                    value={customCenterLat}
-                    onChange={(e) => setCustomCenterLat(Number(e.target.value))}
-                  />
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={customGeoBusy}
+                    onClick={handleLookupCustomRegion}
+                  >
+                    <Search size={14} />
+                    <span>{customGeoBusy ? 'Suche...' : 'Region nach Name finden'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={customGeoBusy}
+                    onClick={handleSuggestCustomStart}
+                  >
+                    <Compass size={14} />
+                    <span>Startpunkt-Bahnhof vorschlagen</span>
+                  </button>
                 </div>
-                <div className="field">
-                  <label htmlFor="custom-lng">Längengrad (Lng)</label>
-                  <input
-                    id="custom-lng"
-                    type="number"
-                    step="0.001"
-                    className="input mono"
-                    value={customCenterLng}
-                    onChange={(e) => setCustomCenterLng(Number(e.target.value))}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="custom-rad">Radius (km)</label>
-                  <input
-                    id="custom-rad"
-                    type="number"
-                    min={2}
-                    max={1200}
-                    className="input mono"
-                    value={customRadiusKm}
-                    onChange={(e) => setCustomRadiusKm(Number(e.target.value))}
-                  />
-                </div>
+                {customSuggestedStart && (
+                  <div className="info-banner">
+                    <strong>Startpunkt-Vorschlag:</strong> {customSuggestedStart.name} —{' '}
+                    {customSuggestedStart.reason}
+                  </div>
+                )}
               </div>
             )}
 

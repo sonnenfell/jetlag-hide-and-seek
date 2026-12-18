@@ -20,6 +20,7 @@ import type {
   SessionRegion,
   SessionSettings,
 } from './core/types/game';
+import type { PluginManifest } from './core/plugins/schema';
 import type { MapProviderRenderProps, SessionJoinCredentials } from './core/adapters/types';
 import { HeaderBar } from './components/HeaderBar';
 import { LobbyPanel } from './components/LobbyPanel';
@@ -28,6 +29,8 @@ import { OverlaysPanel } from './components/OverlaysPanel';
 import { QuestionsPanel } from './components/QuestionsPanel';
 import { PreparedPhotosPanel } from './components/PreparedPhotosPanel';
 import { DeckHandPanel } from './components/DeckHandPanel';
+import { TransitPanel } from './components/TransitPanel';
+import { PluginStudioPanel } from './components/PluginStudioPanel';
 import { buildRegionFromPreset } from './core/game/regionScaler';
 
 type DrawerTab = 'lobby' | 'overlays' | 'questions' | 'photos' | 'deck' | 'transit' | 'plugins';
@@ -61,6 +64,7 @@ export function App() {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [pickMode, setPickMode] = useState<MapProviderRenderProps['interactivePickMode']>('none');
   const [pendingPoints, setPendingPoints] = useState<LatLng[]>([]);
+  const [pluginVersion, setPluginVersion] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -68,13 +72,16 @@ export function App() {
       .listPlugins()
       .then((stored) => {
         if (!active) return;
+        let changed = false;
         for (const item of stored) {
           try {
             kernel.register(item.manifest);
+            changed = true;
           } catch {
             // Invalid external manifest ignored safely
           }
         }
+        if (changed) setPluginVersion((v) => v + 1);
       })
       .catch(() => undefined);
     return () => {
@@ -133,7 +140,12 @@ export function App() {
   };
 
   const handleUpdateSession = async (
-    patch: Partial<Pick<GameSession, 'name' | 'rulesetId' | 'activePatchIds' | 'region' | 'settings'>>
+    patch: Partial<
+      Pick<
+        GameSession,
+        'name' | 'rulesetId' | 'activePatchIds' | 'activePluginIds' | 'region' | 'settings'
+      >
+    >
   ) => {
     if (!credentials || !session) return;
     const updated = await sessionRepo.updateSession(session.id, credentials.playerToken, patch);
@@ -200,16 +212,38 @@ export function App() {
     await sessionRepo.deleteOverlay(session.id, credentials.playerToken, overlayId);
   };
 
+  const handleSavePlugin = async (manifest: PluginManifest) => {
+    kernel.register(manifest);
+    setPluginVersion((v) => v + 1);
+    await sessionRepo.savePlugin(manifest, credentials?.playerToken, manifest.author);
+    if (session && credentials && session.hostId === credentials.playerId) {
+      if (!session.activePluginIds.includes(manifest.id)) {
+        await handleUpdateSession({
+          activePluginIds: [...session.activePluginIds, manifest.id],
+        });
+      }
+    }
+  };
+
+  const handleToggleRoomPlugin = async (pluginId: string) => {
+    if (!session || !credentials || session.hostId !== credentials.playerId) return;
+    const nextIds = session.activePluginIds.includes(pluginId)
+      ? session.activePluginIds.filter((id) => id !== pluginId)
+      : [...session.activePluginIds, pluginId];
+    await handleUpdateSession({ activePluginIds: nextIds });
+  };
+
   const defaultRegion = useMemo(() => {
     const first = kernel.listRegions()[0];
     return first ? buildRegionFromPreset(first) : null;
-  }, [kernel]);
+  }, [kernel, pluginVersion]);
 
   const activeRegion = session?.region || defaultRegion!;
   const currentPlayer = session?.players.find((p) => p.id === credentials?.playerId) || null;
-  const activeRuleset = kernel
-    .listRulesets()
-    .find((r) => r.id === (session?.rulesetId ?? 'classic'));
+  const activeRuleset = useMemo(
+    () => kernel.listRulesets().find((r) => r.id === (session?.rulesetId ?? 'classic')),
+    [kernel, session?.rulesetId, pluginVersion]
+  );
 
   return (
     <div className="app-shell">
@@ -299,6 +333,7 @@ export function App() {
 
           {activeTab === 'lobby' && (
             <LobbyPanel
+              key={`lobby-${pluginVersion}`}
               kernel={kernel}
               session={session}
               currentPlayerId={credentials?.playerId ?? null}
@@ -331,6 +366,7 @@ export function App() {
 
           {activeTab === 'questions' && (
             <QuestionsPanel
+              key={`questions-${pluginVersion}`}
               kernel={kernel}
               geometry={geometry}
               session={session}
@@ -373,6 +409,7 @@ export function App() {
 
           {activeTab === 'deck' && (
             <DeckHandPanel
+              key={`deck-${pluginVersion}`}
               kernel={kernel}
               session={session}
               currentPlayerId={credentials?.playerId ?? null}
@@ -405,12 +442,25 @@ export function App() {
             />
           )}
 
-          {(activeTab === 'transit' || activeTab === 'plugins') && (
-            <div className="panel-body">
-              <div className="info-banner">
-                <strong>Nächster Meilenstein (v0.4.0):</strong> Live-Fahrplan inkl. Maximal-Reichweiten-Isochrone sowie das User Plugin Studio werden als Nächstes aktiviert.
-              </div>
-            </div>
+          {activeTab === 'transit' && (
+            <TransitPanel
+              session={session}
+              activeRegion={activeRegion}
+              pendingPoints={pendingPoints}
+              onSetPickMode={handleSetPickMode}
+              onAddReachabilityOverlay={handleAddOverlay}
+            />
+          )}
+
+          {activeTab === 'plugins' && (
+            <PluginStudioPanel
+              key={`plugins-${pluginVersion}`}
+              kernel={kernel}
+              session={session}
+              currentPlayerId={credentials?.playerId ?? null}
+              onSavePlugin={handleSavePlugin}
+              onToggleRoomPlugin={handleToggleRoomPlugin}
+            />
           )}
         </section>
       </main>
