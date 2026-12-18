@@ -1,10 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Layers, Puzzle, ShieldCheck, Sparkles, TrainFront, Users } from 'lucide-react';
+import {
+  Camera,
+  Layers,
+  Puzzle,
+  ShieldCheck,
+  Sparkles,
+  TrainFront,
+  Users,
+} from 'lucide-react';
 import { createDefaultPluginKernel } from './core/plugins/builtins';
 import { TurfGeometryAdapter } from './core/adapters/geometry/TurfGeometryAdapter';
 import { RestSseSessionAdapter } from './core/adapters/storage/RestSseSessionAdapter';
 import { adapterRegistry } from './core/adapters/registry';
 import type {
+  CardInstance,
   GameSession,
   LatLng,
   PlayerRole,
@@ -16,9 +25,12 @@ import { HeaderBar } from './components/HeaderBar';
 import { LobbyPanel } from './components/LobbyPanel';
 import { MapStage } from './components/MapStage';
 import { OverlaysPanel } from './components/OverlaysPanel';
+import { QuestionsPanel } from './components/QuestionsPanel';
+import { PreparedPhotosPanel } from './components/PreparedPhotosPanel';
+import { DeckHandPanel } from './components/DeckHandPanel';
 import { buildRegionFromPreset } from './core/game/regionScaler';
 
-type DrawerTab = 'lobby' | 'overlays' | 'questions' | 'deck' | 'transit' | 'plugins';
+type DrawerTab = 'lobby' | 'overlays' | 'questions' | 'photos' | 'deck' | 'transit' | 'plugins';
 
 const STORAGE_KEY = 'jetlag_active_credentials_v1';
 
@@ -154,7 +166,12 @@ export function App() {
 
   const handleMapClick = (pt: LatLng) => {
     if (pickMode === 'none') return;
-    if (pickMode === 'circle_center' || pickMode === 'clue_pin' || pickMode === 'start_point' || pickMode === 'transit_point') {
+    if (
+      pickMode === 'circle_center' ||
+      pickMode === 'clue_pin' ||
+      pickMode === 'start_point' ||
+      pickMode === 'transit_point'
+    ) {
       setPendingPoints([pt]);
       return;
     }
@@ -222,7 +239,7 @@ export function App() {
               onClick={() => setActiveTab('lobby')}
             >
               <Users size={15} />
-              <span>Lobby & Setup</span>
+              <span>Lobby</span>
             </button>
             <button
               type="button"
@@ -230,7 +247,7 @@ export function App() {
               onClick={() => setActiveTab('overlays')}
             >
               <Layers size={15} />
-              <span>Karte & Overlays</span>
+              <span>Overlays</span>
             </button>
             <button
               type="button"
@@ -238,7 +255,15 @@ export function App() {
               onClick={() => setActiveTab('questions')}
             >
               <ShieldCheck size={15} />
-              <span>Fragen & Fotos</span>
+              <span>Fragen</span>
+            </button>
+            <button
+              type="button"
+              className={`tab-btn ${activeTab === 'photos' ? 'active' : ''}`}
+              onClick={() => setActiveTab('photos')}
+            >
+              <Camera size={15} />
+              <span>Vorab-Fotos</span>
             </button>
             <button
               type="button"
@@ -304,10 +329,86 @@ export function App() {
             />
           )}
 
-          {activeTab !== 'lobby' && activeTab !== 'overlays' && (
+          {activeTab === 'questions' && (
+            <QuestionsPanel
+              kernel={kernel}
+              geometry={geometry}
+              session={session}
+              currentPlayerId={credentials?.playerId ?? null}
+              pendingPoints={pendingPoints}
+              onSetPickMode={handleSetPickMode}
+              onAskQuestion={async (input) => {
+                if (!credentials || !session) return;
+                await sessionRepo.askQuestion(session.id, credentials.playerToken, input);
+              }}
+              onAnswerQuestion={async (qid, input) => {
+                if (!credentials || !session) return;
+                await sessionRepo.answerQuestion(session.id, credentials.playerToken, qid, input);
+              }}
+              onVetoQuestion={async (qid, fallbackPool: CardInstance[]) => {
+                if (!credentials || !session) return;
+                await sessionRepo.vetoQuestion(session.id, credentials.playerToken, qid, fallbackPool);
+              }}
+              onRandomizeQuestion={async (qid, nextPrompt) => {
+                if (!credentials || !session) return;
+                await sessionRepo.randomizeQuestion(session.id, credentials.playerToken, qid, nextPrompt);
+              }}
+              onAddManualOverlay={handleAddOverlay}
+            />
+          )}
+
+          {activeTab === 'photos' && (
+            <PreparedPhotosPanel
+              session={session}
+              onAddPreparedPhoto={async (input) => {
+                if (!credentials || !session) return;
+                await sessionRepo.addPreparedPhoto(session.id, credentials.playerToken, input);
+              }}
+              onDeletePreparedPhoto={async (pid) => {
+                if (!credentials || !session) return;
+                await sessionRepo.deletePreparedPhoto(session.id, credentials.playerToken, pid);
+              }}
+            />
+          )}
+
+          {activeTab === 'deck' && (
+            <DeckHandPanel
+              kernel={kernel}
+              session={session}
+              currentPlayerId={credentials?.playerId ?? null}
+              onSubmitDraft={async (cards, submitted) => {
+                if (!credentials || !session) return;
+                await sessionRepo.submitDeckDraft(session.id, credentials.playerToken, cards, submitted);
+              }}
+              onDrawCards={async (count, keepCount, fallbackPool) => {
+                if (!credentials || !session) return;
+                await sessionRepo.drawCards(
+                  session.id,
+                  credentials.playerToken,
+                  count,
+                  keepCount,
+                  fallbackPool
+                );
+              }}
+              onKeepPending={async (instanceIds) => {
+                if (!credentials || !session) return;
+                await sessionRepo.keepPendingCards(session.id, credentials.playerToken, instanceIds);
+              }}
+              onPlayCard={async (input) => {
+                if (!credentials || !session) return;
+                await sessionRepo.playCard(session.id, credentials.playerToken, input);
+              }}
+              onDiscardCards={async (instanceIds) => {
+                if (!credentials || !session) return;
+                await sessionRepo.discardCards(session.id, credentials.playerToken, instanceIds);
+              }}
+            />
+          )}
+
+          {(activeTab === 'transit' || activeTab === 'plugins') && (
             <div className="panel-body">
               <div className="info-banner">
-                <strong>Nächster Meilenstein:</strong> Kartendeck + Draft-Modus + Vorbereitete Fotos (v0.3.0) sowie Live-Fahrplan + Isochrone + Plugin-Studio (v0.4.0) werden als Nächstes aktiviert.
+                <strong>Nächster Meilenstein (v0.4.0):</strong> Live-Fahrplan inkl. Maximal-Reichweiten-Isochrone sowie das User Plugin Studio werden als Nächstes aktiviert.
               </div>
             </div>
           )}

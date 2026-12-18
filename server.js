@@ -210,6 +210,166 @@ app.delete('/api/sessions/:id/overlays/:overlayId', async (req, res) => {
   }
 });
 
+// Questions & Answers
+app.post('/api/sessions/:id/questions', async (req, res) => {
+  try {
+    const question = await repo.askQuestion(
+      req.params.id,
+      getTokenFromReq(req),
+      req.body || {}
+    );
+    broadcastSession(req.params.id);
+    res.status(201).json({ question });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+app.post('/api/sessions/:id/questions/:qid/answer', async (req, res) => {
+  try {
+    const session = await repo.answerQuestion(
+      req.params.id,
+      getTokenFromReq(req),
+      req.params.qid,
+      req.body || {}
+    );
+    broadcastSession(req.params.id);
+    res.json({ session });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+app.post('/api/sessions/:id/questions/:qid/veto', async (req, res) => {
+  try {
+    const session = await repo.vetoQuestion(
+      req.params.id,
+      getTokenFromReq(req),
+      req.params.qid,
+      req.body || {}
+    );
+    broadcastSession(req.params.id);
+    res.json({ session });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+app.post('/api/sessions/:id/questions/:qid/randomize', async (req, res) => {
+  try {
+    const session = await repo.randomizeQuestion(
+      req.params.id,
+      getTokenFromReq(req),
+      req.params.qid,
+      req.body || {}
+    );
+    broadcastSession(req.params.id);
+    res.json({ session });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+// Private Deck & Draft Mode
+app.post('/api/sessions/:id/deck/draft', async (req, res) => {
+  try {
+    const deck = await repo.submitDeckDraft(
+      req.params.id,
+      getTokenFromReq(req),
+      req.body || {}
+    );
+    broadcastSession(req.params.id);
+    res.json({ deck });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+app.post('/api/sessions/:id/deck/draw', async (req, res) => {
+  try {
+    const deck = await repo.drawCardsForPlayer(
+      req.params.id,
+      getTokenFromReq(req),
+      req.body || {}
+    );
+    broadcastSession(req.params.id);
+    res.json({ deck });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+app.post('/api/sessions/:id/deck/keep', async (req, res) => {
+  try {
+    const deck = await repo.keepPendingCards(
+      req.params.id,
+      getTokenFromReq(req),
+      req.body?.instanceIds
+    );
+    broadcastSession(req.params.id);
+    res.json({ deck });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+app.post('/api/sessions/:id/deck/play', async (req, res) => {
+  try {
+    const result = await repo.playCardFromHand(
+      req.params.id,
+      getTokenFromReq(req),
+      req.body || {}
+    );
+    broadcastSession(req.params.id);
+    res.json(result);
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+app.post('/api/sessions/:id/deck/discard', async (req, res) => {
+  try {
+    const deck = await repo.discardCardsFromHand(
+      req.params.id,
+      getTokenFromReq(req),
+      req.body?.instanceIds
+    );
+    broadcastSession(req.params.id);
+    res.json({ deck });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+// Private Prepared Photos
+app.post('/api/sessions/:id/prepared-photos', async (req, res) => {
+  try {
+    const photo = await repo.addPreparedPhoto(
+      req.params.id,
+      getTokenFromReq(req),
+      req.body || {}
+    );
+    broadcastSession(req.params.id);
+    res.status(201).json({ photo });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+app.delete('/api/sessions/:id/prepared-photos/:pid', async (req, res) => {
+  try {
+    const result = await repo.deletePreparedPhoto(
+      req.params.id,
+      getTokenFromReq(req),
+      req.params.pid
+    );
+    broadcastSession(req.params.id);
+    res.json(result);
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
 app.get('/api/plugins', async (_req, res) => {
   try {
     const plugins = await repo.listPlugins();

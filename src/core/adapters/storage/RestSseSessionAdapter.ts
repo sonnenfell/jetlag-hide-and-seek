@@ -178,4 +178,181 @@ export class RestSseSessionAdapter implements ISessionRepositoryAdapter {
       }
     );
   }
+
+  async askQuestion(
+    sessionId: string,
+    playerToken: string,
+    input: {
+      category: string;
+      prompt: string;
+      paramsJson?: string;
+      costDraw: number;
+      costKeep: number;
+    }
+  ): Promise<void> {
+    await apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/questions`, {
+      method: 'POST',
+      headers: this.authHeaders(playerToken),
+      body: JSON.stringify(input),
+    });
+  }
+
+  async answerQuestion(
+    sessionId: string,
+    playerToken: string,
+    questionId: string,
+    input: {
+      answerText?: string;
+      answerBoolean?: boolean;
+      answerPhotoDataUrl?: string;
+      answerPhotoIsPrepared?: boolean;
+      answerPhotoCapturedAt?: number;
+      answerPhotoWeatherNote?: string;
+      preparedPhotoId?: string;
+      fallbackPool?: unknown[];
+      autoOverlay?: {
+        type: string;
+        label: string;
+        geoJsonString: string;
+        style: { color: string; hatch?: boolean; opacity?: number };
+      };
+    }
+  ): Promise<void> {
+    await apiJson(
+      `/api/sessions/${encodeURIComponent(sessionId)}/questions/${encodeURIComponent(questionId)}/answer`,
+      {
+        method: 'POST',
+        headers: this.authHeaders(playerToken),
+        body: JSON.stringify(input),
+      }
+    );
+  }
+
+  async vetoQuestion(
+    sessionId: string,
+    playerToken: string,
+    questionId: string,
+    fallbackPool: unknown[] = []
+  ): Promise<void> {
+    await apiJson(
+      `/api/sessions/${encodeURIComponent(sessionId)}/questions/${encodeURIComponent(questionId)}/veto`,
+      {
+        method: 'POST',
+        headers: this.authHeaders(playerToken),
+        body: JSON.stringify({ fallbackPool }),
+      }
+    );
+  }
+
+  async randomizeQuestion(
+    sessionId: string,
+    playerToken: string,
+    questionId: string,
+    nextPrompt?: string
+  ): Promise<void> {
+    await apiJson(
+      `/api/sessions/${encodeURIComponent(sessionId)}/questions/${encodeURIComponent(questionId)}/randomize`,
+      {
+        method: 'POST',
+        headers: this.authHeaders(playerToken),
+        body: JSON.stringify({ nextPrompt }),
+      }
+    );
+  }
+
+  async submitDeckDraft(
+    sessionId: string,
+    playerToken: string,
+    cards: unknown[],
+    draftSubmitted = true
+  ): Promise<void> {
+    await apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/deck/draft`, {
+      method: 'POST',
+      headers: this.authHeaders(playerToken),
+      body: JSON.stringify({ cards, draftSubmitted }),
+    });
+  }
+
+  async drawCards(
+    sessionId: string,
+    playerToken: string,
+    count: number,
+    keepCount: number,
+    fallbackPool: unknown[] = []
+  ): Promise<void> {
+    await apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/deck/draw`, {
+      method: 'POST',
+      headers: this.authHeaders(playerToken),
+      body: JSON.stringify({ count, keepCount, fallbackPool }),
+    });
+  }
+
+  async keepPendingCards(
+    sessionId: string,
+    playerToken: string,
+    instanceIds: string[]
+  ): Promise<void> {
+    await apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/deck/keep`, {
+      method: 'POST',
+      headers: this.authHeaders(playerToken),
+      body: JSON.stringify({ instanceIds }),
+    });
+  }
+
+  async playCard(
+    sessionId: string,
+    playerToken: string,
+    input: { instanceId: string; discardIds?: string[]; duplicateCardId?: string }
+  ): Promise<void> {
+    await apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/deck/play`, {
+      method: 'POST',
+      headers: this.authHeaders(playerToken),
+      body: JSON.stringify(input),
+    });
+  }
+
+  async discardCards(
+    sessionId: string,
+    playerToken: string,
+    instanceIds: string[]
+  ): Promise<void> {
+    await apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/deck/discard`, {
+      method: 'POST',
+      headers: this.authHeaders(playerToken),
+      body: JSON.stringify({ instanceIds }),
+    });
+  }
+
+  async addPreparedPhoto(
+    sessionId: string,
+    playerToken: string,
+    input: {
+      category: string;
+      label: string;
+      dataUrl: string;
+      capturedAt: number;
+      captureSource: 'exif' | 'file_mtime' | 'clock';
+      weatherNote: string;
+    }
+  ): Promise<void> {
+    await apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/prepared-photos`, {
+      method: 'POST',
+      headers: this.authHeaders(playerToken),
+      body: JSON.stringify(input),
+    });
+  }
+
+  async deletePreparedPhoto(
+    sessionId: string,
+    playerToken: string,
+    photoId: string
+  ): Promise<void> {
+    await apiJson(
+      `/api/sessions/${encodeURIComponent(sessionId)}/prepared-photos/${encodeURIComponent(photoId)}`,
+      {
+        method: 'DELETE',
+        headers: this.authHeaders(playerToken),
+      }
+    );
+  }
 }
