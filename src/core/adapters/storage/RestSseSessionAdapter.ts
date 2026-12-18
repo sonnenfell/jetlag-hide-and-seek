@@ -1,0 +1,136 @@
+import type {
+  CreateSessionInput,
+  ISessionRepositoryAdapter,
+  JoinSessionInput,
+  SessionJoinCredentials,
+} from '../types';
+import type { GameSession, PlayerRole } from '../../types/game';
+import type { PluginManifest, StoredPluginRecord } from '../../plugins/schema';
+
+async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Serverfehler (${res.status})`);
+  }
+  return data as T;
+}
+
+export class RestSseSessionAdapter implements ISessionRepositoryAdapter {
+  readonly id = 'rest-sse-session-adapter';
+
+  private authHeaders(playerToken?: string): HeadersInit {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (playerToken) headers['X-Player-Token'] = playerToken;
+    return headers;
+  }
+
+  async createSession(
+    input: CreateSessionInput
+  ): Promise<{ session: GameSession; credentials: SessionJoinCredentials }> {
+    return apiJson('/api/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  }
+
+  async joinSession(
+    input: JoinSessionInput
+  ): Promise<{ session: GameSession; credentials: SessionJoinCredentials }> {
+    return apiJson('/api/sessions/join', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  }
+
+  async getSession(sessionId: string, playerToken?: string): Promise<GameSession> {
+    return apiJson(`/api/sessions/${encodeURIComponent(sessionId)}`, {
+      headers: playerToken ? { 'X-Player-Token': playerToken } : undefined,
+    });
+  }
+
+  async updateSession(
+    sessionId: string,
+    playerToken: string,
+    patch: Partial<Pick<GameSession, 'name' | 'rulesetId' | 'activePatchIds' | 'activePluginIds' | 'region' | 'settings'>>
+  ): Promise<GameSession> {
+    return apiJson(`/api/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'PATCH',
+      headers: this.authHeaders(playerToken),
+      body: JSON.stringify(patch),
+    });
+  }
+
+  async updatePlayerState(
+    sessionId: string,
+    playerToken: string,
+    update: { role?: PlayerRole; ready?: boolean }
+  ): Promise<GameSession> {
+    return apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/role`, {
+      method: 'POST',
+      headers: this.authHeaders(playerToken),
+      body: JSON.stringify(update),
+    });
+  }
+
+  async transitionStatus(
+    sessionId: string,
+    playerToken: string,
+    nextStatus: GameSession['status']
+  ): Promise<GameSession> {
+    return apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/status`, {
+      method: 'POST',
+      headers: this.authHeaders(playerToken),
+      body: JSON.stringify({ status: nextStatus }),
+    });
+  }
+
+  subscribeSession(
+    sessionId: string,
+    playerToken: string | undefined,
+    onUpdate: (session: GameSession) => void,
+    onError?: (err: Error) => void
+  ): () => void {
+    const query = playerToken ? `?token=${encodeURIComponent(playerToken)}` : '';
+    const source = new EventSource(
+      `/api/sessions/${encodeURIComponent(sessionId)}/events${query}`
+    );
+
+    source.addEventListener('session', (evt) => {
+      try {
+        const parsed = JSON.parse((evt as MessageEvent).data) as GameSession;
+        onUpdate(parsed);
+      } catch (err) {
+        onError?.(err instanceof Error ? err : new Error('SSE Parse-Fehler'));
+      }
+    });
+
+    source.onerror = () => {
+      onError?.(new Error('Live-Verbindung zum Raum unterbrochen – automatischer Reconnect läuft.'));
+    };
+
+    return () => {
+      source.close();
+    };
+  }
+
+  async listPlugins(): Promise<StoredPluginRecord[]> {
+    const data = await apiJson<{ plugins: StoredPluginRecord[] }>('/api/plugins');
+    return data.plugins;
+  }
+
+  async savePlugin(
+    manifest: PluginManifest,
+    playerToken?: string,
+    authorName?: string
+  ): Promise<StoredPluginRecord> {
+    const data = await apiJson<{ plugin: StoredPluginRecord }>('/api/plugins', {
+      method: 'POST',
+      headers: this.authHeaders(playerToken),
+      body: JSON.stringify({ manifest, authorName, isPublic: true }),
+    });
+    return data.plugin;
+  }
+}

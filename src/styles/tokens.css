@@ -1,0 +1,38 @@
+:root {
+  /* Jet Lag Broadcast & Cartographic Editorial Palette */
+  --bg-canvas: #f7f5f0;
+  --bg-surface: #ffffff;
+  --bg-subtle: #ede9df;
+  --bg-navy: #0f2942;
+  --bg-navy-deep: #091b2d;
+
+  --text-primary: #14213d;
+  --text-secondary: #4a5568;
+  --text-muted: #64748b;
+  --text-inverse: #f8fafc;
+
+  --brand-coral: #e63946;
+  --brand-coral-soft: rgba(230, 57, 70, 0.12);
+  --brand-gold: #e9b44c;
+  --brand-gold-soft: rgba(233, 180, 76, 0.18);
+  --brand-cobalt: #1d6fa5;
+  --brand-cobalt-soft: rgba(29, 111, 165, 0.12);
+  --brand-emerald: #1b998b;
+  --brand-emerald-soft: rgba(27, 153, 139, 0.13);
+  --brand-amber: #d97706;
+
+  --border-subtle: #dcd6c8;
+  --border-strong: #b9b09c;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 2px 6px rgba(15, 41, 66, 0.06);
+  --shadow-md: 0 8px 24px rgba(15, 41, 66, 0.09);
+
+  --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}

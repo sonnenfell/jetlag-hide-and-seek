@@ -1,0 +1,34 @@
+{
+  "name": "jetlag-hide-and-seek",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Erweiterbare FOSS-first WebApp für Jet Lag: Hide & Seek mit Plugin-Kernel, Adapter-Pattern, Dual-Map, Wetter, Fahrplan-Reichweite, Draft-Modus und vorbereiteten Foto-Antworten.",
+  "scripts": {
+    "dev": "vite",
+    "server": "node server.js --port=3001",
+    "start": "node server.js",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@turf/turf": "^7.3.4",
+    "@vis.gl/react-google-maps": "^1.5.2",
+    "express": "^5.1.0",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "^3.25.32"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.2",
+    "@types/leaflet": "^1.9.18",
+    "@types/react": "^19.1.4",
+    "@types/react-dom": "^19.1.5",
+    "@vitejs/plugin-react": "^4.5.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.4"
+  }
+}
