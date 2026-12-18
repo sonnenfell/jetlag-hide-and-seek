@@ -1,23 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  Compass,
-  Layers,
-  MapPin,
-  Puzzle,
-  ShieldCheck,
-  Sparkles,
-  TrainFront,
-  Users,
-} from 'lucide-react';
+import { Layers, Puzzle, ShieldCheck, Sparkles, TrainFront, Users } from 'lucide-react';
 import { createDefaultPluginKernel } from './core/plugins/builtins';
 import { TurfGeometryAdapter } from './core/adapters/geometry/TurfGeometryAdapter';
 import { RestSseSessionAdapter } from './core/adapters/storage/RestSseSessionAdapter';
 import { adapterRegistry } from './core/adapters/registry';
-import type { GameSession, PlayerRole, SessionRegion, SessionSettings } from './core/types/game';
-import type { SessionJoinCredentials } from './core/adapters/types';
+import type {
+  GameSession,
+  LatLng,
+  PlayerRole,
+  SessionRegion,
+  SessionSettings,
+} from './core/types/game';
+import type { MapProviderRenderProps, SessionJoinCredentials } from './core/adapters/types';
 import { HeaderBar } from './components/HeaderBar';
 import { LobbyPanel } from './components/LobbyPanel';
-import { buildRegionFromPreset, scaleRegionParameters } from './core/game/regionScaler';
+import { MapStage } from './components/MapStage';
+import { OverlaysPanel } from './components/OverlaysPanel';
+import { buildRegionFromPreset } from './core/game/regionScaler';
 
 type DrawerTab = 'lobby' | 'overlays' | 'questions' | 'deck' | 'transit' | 'plugins';
 
@@ -25,13 +24,12 @@ const STORAGE_KEY = 'jetlag_active_credentials_v1';
 
 export function App() {
   const kernel = useMemo(() => createDefaultPluginKernel(), []);
+  const geometry = useMemo(() => new TurfGeometryAdapter(), []);
   const sessionRepo = useMemo(() => {
     const adapter = new RestSseSessionAdapter();
-    adapterRegistry
-      .registerGeometry(new TurfGeometryAdapter())
-      .registerSessionRepository(adapter);
+    adapterRegistry.registerGeometry(geometry).registerSessionRepository(adapter);
     return adapter;
-  }, []);
+  }, [geometry]);
 
   const initialJoinCode = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
@@ -49,6 +47,8 @@ export function App() {
   const [session, setSession] = useState<GameSession | null>(null);
   const [activeTab, setActiveTab] = useState<DrawerTab>('lobby');
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [pickMode, setPickMode] = useState<MapProviderRenderProps['interactivePickMode']>('none');
+  const [pendingPoints, setPendingPoints] = useState<LatLng[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -144,15 +144,52 @@ export function App() {
     setSession(updated);
   };
 
+  const handleSetPickMode = (
+    mode: MapProviderRenderProps['interactivePickMode'],
+    clearPoints = true
+  ) => {
+    setPickMode(mode);
+    if (clearPoints) setPendingPoints([]);
+  };
+
+  const handleMapClick = (pt: LatLng) => {
+    if (pickMode === 'none') return;
+    if (pickMode === 'circle_center' || pickMode === 'clue_pin' || pickMode === 'start_point' || pickMode === 'transit_point') {
+      setPendingPoints([pt]);
+      return;
+    }
+    setPendingPoints((prev) => [...prev, pt]);
+  };
+
+  const handleAddOverlay = async (input: {
+    type: string;
+    label: string;
+    source: 'auto' | 'manual';
+    questionId?: string;
+    geoJsonString: string;
+    style: { color: string; hatch?: boolean; opacity?: number };
+  }) => {
+    if (!credentials || !session) return;
+    await sessionRepo.addOverlay(session.id, credentials.playerToken, input);
+  };
+
+  const handleToggleOverlay = async (overlayId: string, visible: boolean) => {
+    if (!credentials || !session) return;
+    await sessionRepo.updateOverlay(session.id, credentials.playerToken, overlayId, { visible });
+  };
+
+  const handleDeleteOverlay = async (overlayId: string) => {
+    if (!credentials || !session) return;
+    await sessionRepo.deleteOverlay(session.id, credentials.playerToken, overlayId);
+  };
+
   const defaultRegion = useMemo(() => {
     const first = kernel.listRegions()[0];
     return first ? buildRegionFromPreset(first) : null;
   }, [kernel]);
 
-  const previewRegion = session?.region || defaultRegion;
-  const previewScaled = previewRegion ? scaleRegionParameters(previewRegion.radiusKm) : null;
-  const currentPlayer =
-    session?.players.find((p) => p.id === credentials?.playerId) || null;
+  const activeRegion = session?.region || defaultRegion!;
+  const currentPlayer = session?.players.find((p) => p.id === credentials?.playerId) || null;
   const activeRuleset = kernel
     .listRulesets()
     .find((r) => r.id === (session?.rulesetId ?? 'classic'));
@@ -166,96 +203,16 @@ export function App() {
       />
 
       <main className="workspace-grid">
-        <section className="panel-card briefing-stage" aria-label="Spielfeld & Regions-Briefing">
-          <div className="panel-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Compass size={18} color="#0f2942" />
-              <strong>Spielfeld-Briefing & Skalenübersicht</strong>
-            </div>
-            {previewRegion && (
-              <span className="mono" style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                {previewRegion.center.lat.toFixed(4)}, {previewRegion.center.lng.toFixed(4)} · R={previewRegion.radiusKm} km
-              </span>
-            )}
-          </div>
-
-          <div className="briefing-map-box">
-            <div className="compass-grid" />
-
-            <div className="briefing-telemetry">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-                <div>
-                  <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--brand-coral)', textTransform: 'uppercase' }}>
-                    Aktive Einsatzregion
-                  </span>
-                  <h2 style={{ fontSize: '1.3rem', marginTop: 2 }}>
-                    {previewRegion?.name ?? 'Region wählen'}
-                  </h2>
-                </div>
-                {previewScaled && (
-                  <span className="status-pill lobby">
-                    {previewScaled.scaleTier === 'small'
-                      ? 'Stadt-Skala'
-                      : previewScaled.scaleTier === 'medium'
-                        ? 'Regional-Skala'
-                        : 'Landes-Skala'}
-                  </span>
-                )}
-              </div>
-
-              {previewRegion && previewScaled && (
-                <div className="stat-strip" style={{ marginTop: 14 }}>
-                  <div className="stat-tile">
-                    <div className="stat-label">Startpunkt-Vorschlag</div>
-                    <div className="stat-value" style={{ fontSize: '0.9rem' }}>
-                      {previewRegion.suggestedStart.name}
-                    </div>
-                  </div>
-                  <div className="stat-tile">
-                    <div className="stat-label">Versteckzeit</div>
-                    <div className="stat-value">
-                      {session?.settings.hidingTimeMinutes ?? previewScaled.hidingTimeMinutes} Min.
-                    </div>
-                  </div>
-                  <div className="stat-tile">
-                    <div className="stat-label">Endspiel-Radius</div>
-                    <div className="stat-value">
-                      {session?.settings.endgameRadiusMeters ?? previewScaled.endgameRadiusMeters} m
-                    </div>
-                  </div>
-                  <div className="stat-tile">
-                    <div className="stat-label">Tentacles-Radius</div>
-                    <div className="stat-value">{previewScaled.tentaclesRadiusKm} km</div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="briefing-telemetry">
-              <div className="section-title" style={{ marginBottom: 6 }}>
-                <MapPin size={16} />
-                <span>Startpunkt & Radar-Staffelung</span>
-              </div>
-              <p style={{ margin: '0 0 10px', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-                {previewRegion?.suggestedStart.reason}
-              </p>
-              {previewScaled && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  {previewScaled.radarRadiiKm.map((r) => (
-                    <span key={r} className="role-badge spectator mono">
-                      Radar {r} km
-                    </span>
-                  ))}
-                  {previewScaled.thermometerDistancesKm.map((d) => (
-                    <span key={d} className="role-badge hider mono">
-                      Thermometer {d} km
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
+        <MapStage
+          region={activeRegion}
+          overlays={session?.overlays ?? []}
+          geometry={geometry}
+          pluginLayers={kernel.listMapLayers(session?.activePluginIds)}
+          interactivePickMode={pickMode}
+          pendingPoints={pendingPoints}
+          onMapClick={handleMapClick}
+          onCancelPick={() => handleSetPickMode('none', true)}
+        />
 
         <section className="panel-card" aria-label="Einsatzsteuerung">
           <nav className="drawer-tabs" aria-label="Module">
@@ -315,7 +272,7 @@ export function App() {
             </div>
           )}
 
-          {activeTab === 'lobby' ? (
+          {activeTab === 'lobby' && (
             <LobbyPanel
               kernel={kernel}
               session={session}
@@ -332,27 +289,25 @@ export function App() {
                 setSession(null);
               }}
             />
-          ) : (
+          )}
+
+          {activeTab === 'overlays' && (
+            <OverlaysPanel
+              session={session}
+              geometry={geometry}
+              pendingPoints={pendingPoints}
+              pickMode={pickMode}
+              onSetPickMode={handleSetPickMode}
+              onAddOverlay={handleAddOverlay}
+              onToggleOverlay={handleToggleOverlay}
+              onDeleteOverlay={handleDeleteOverlay}
+            />
+          )}
+
+          {activeTab !== 'lobby' && activeTab !== 'overlays' && (
             <div className="panel-body">
               <div className="info-banner">
-                <strong>Nächster Ausbauschritt:</strong> Dieses Modul wird in den folgenden Meilensteinen (Dual-Map + Wetter, Kartendeck + Draft + Vorab-Fotos, Live-Fahrplan + Isochrone, User Plugin Studio) freigeschaltet.
-              </div>
-              <div className="section-box">
-                <div className="section-title">
-                  <Puzzle size={16} />
-                  <span>Bereits geladene Core-Plugins im Kernel ({kernel.listManifests().length})</span>
-                </div>
-                {kernel.listManifests().map((manifest) => (
-                  <div key={manifest.id} className="player-row">
-                    <div>
-                      <strong>{manifest.name}</strong>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                        {manifest.description}
-                      </div>
-                    </div>
-                    <span className="role-badge spectator mono">v{manifest.version}</span>
-                  </div>
-                ))}
+                <strong>Nächster Meilenstein:</strong> Kartendeck + Draft-Modus + Vorbereitete Fotos (v0.3.0) sowie Live-Fahrplan + Isochrone + Plugin-Studio (v0.4.0) werden als Nächstes aktiviert.
               </div>
             </div>
           )}

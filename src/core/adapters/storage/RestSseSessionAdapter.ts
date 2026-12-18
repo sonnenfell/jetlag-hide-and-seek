@@ -133,4 +133,49 @@ export class RestSseSessionAdapter implements ISessionRepositoryAdapter {
     });
     return data.plugin;
   }
+
+  async addOverlay(
+    sessionId: string,
+    playerToken: string,
+    input: {
+      type: string;
+      label: string;
+      source: 'auto' | 'manual';
+      questionId?: string;
+      geoJsonString: string;
+      style: { color: string; hatch?: boolean; opacity?: number };
+    }
+  ): Promise<void> {
+    await apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/overlays`, {
+      method: 'POST',
+      headers: this.authHeaders(playerToken),
+      body: JSON.stringify(input),
+    });
+  }
+
+  async updateOverlay(
+    sessionId: string,
+    playerToken: string,
+    overlayId: string,
+    patch: { visible?: boolean; label?: string }
+  ): Promise<void> {
+    await apiJson(
+      `/api/sessions/${encodeURIComponent(sessionId)}/overlays/${encodeURIComponent(overlayId)}`,
+      {
+        method: 'PATCH',
+        headers: this.authHeaders(playerToken),
+        body: JSON.stringify(patch),
+      }
+    );
+  }
+
+  async deleteOverlay(sessionId: string, playerToken: string, overlayId: string): Promise<void> {
+    await apiJson(
+      `/api/sessions/${encodeURIComponent(sessionId)}/overlays/${encodeURIComponent(overlayId)}`,
+      {
+        method: 'DELETE',
+        headers: this.authHeaders(playerToken),
+      }
+    );
+  }
 }

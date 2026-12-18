@@ -511,13 +511,175 @@ h4 {
   background: var(--border-subtle);
 }
 
+/* MapStage & Weather HUD */
+.map-stage-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 600px;
+}
+
+.map-toolbar {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.map-toggle-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.map-chip.active {
+  background: var(--bg-navy);
+  border-color: var(--bg-navy);
+  color: #fff;
+}
+
+.map-chip.active-weather {
+  background: var(--brand-cobalt);
+  border-color: var(--brand-cobalt);
+  color: #fff;
+}
+
+.map-search-bar {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: #fcfbf8;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-search-input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+  outline: none;
+}
+
+.pick-banner {
+  padding: 8px 14px;
+  background: var(--brand-gold-soft);
+  border-bottom: 1px solid var(--brand-gold);
+  color: var(--bg-navy);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.82rem;
+}
+
+.map-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 490px;
+}
+
+.map-telemetry-pill {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 500;
+  background: rgba(15, 41, 66, 0.93);
+  color: #fff;
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-shadow: var(--shadow-md);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.telemetry-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.telemetry-item span {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #cbd5e1;
+}
+
+.telemetry-item strong {
+  font-size: 0.92rem;
+  color: var(--brand-gold);
+}
+
+.telemetry-divider {
+  width: 1px;
+  height: 26px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.weather-hud-card {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  z-index: 500;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 9px 12px;
+  min-width: 185px;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.weather-hud-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+.weather-hud-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
 @media (max-width: 1040px) {
   .workspace-grid {
     grid-template-columns: 1fr;
     padding: 12px;
   }
 
-  .briefing-stage {
-    min-height: 340px;
+  .map-stage-card {
+    min-height: 430px;
+  }
+
+  .map-viewport {
+    min-height: 360px;
   }
 }

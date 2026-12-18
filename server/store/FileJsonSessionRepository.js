@@ -345,4 +345,104 @@ export class FileJsonSessionRepository {
     await this.persist();
     return structuredClone(record);
   }
+
+  async addOverlay(sessionId, playerToken, input) {
+    await this.init();
+    const viewer = this.resolveViewer(playerToken);
+    const session = this.state.sessions[sessionId];
+    if (!session) {
+      const err = new Error('Raum nicht gefunden.');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (!viewer || viewer.sessionId !== sessionId) {
+      const err = new Error('Bitte zuerst dem Raum beitreten.');
+      err.statusCode = 401;
+      throw err;
+    }
+    const geoJsonString = String(input.geoJsonString || '');
+    if (!geoJsonString || geoJsonString.length > 150000) {
+      const err = new Error('Ungültige Overlay-Geometrie.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const overlay = {
+      id: generateId('ovl'),
+      sessionId,
+      ownerId: viewer.playerId,
+      type: input.type || 'manual_polygon',
+      label: String(input.label || 'Kartenoverlay').slice(0, 140),
+      source: input.source === 'auto' ? 'auto' : 'manual',
+      questionId: input.questionId || undefined,
+      geoJsonString,
+      style: {
+        color: input.style?.color || '#e63946',
+        hatch: Boolean(input.style?.hatch),
+        opacity: typeof input.style?.opacity === 'number' ? input.style.opacity : 0.35,
+      },
+      visible: input.visible !== false,
+      createdAt: Date.now(),
+    };
+
+    session.overlays.push(overlay);
+    session.updatedAt = Date.now();
+    await this.persist();
+    return structuredClone(overlay);
+  }
+
+  async updateOverlay(sessionId, playerToken, overlayId, patch) {
+    await this.init();
+    const viewer = this.resolveViewer(playerToken);
+    const session = this.state.sessions[sessionId];
+    if (!session) {
+      const err = new Error('Raum nicht gefunden.');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (!viewer || viewer.sessionId !== sessionId) {
+      const err = new Error('Ungültiges Spieler-Token.');
+      err.statusCode = 401;
+      throw err;
+    }
+    const overlay = session.overlays.find((o) => o.id === overlayId);
+    if (!overlay) {
+      const err = new Error('Overlay nicht gefunden.');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (typeof patch.visible === 'boolean') overlay.visible = patch.visible;
+    if (typeof patch.label === 'string' && patch.label.trim()) {
+      overlay.label = patch.label.trim().slice(0, 140);
+    }
+    session.updatedAt = Date.now();
+    await this.persist();
+    return structuredClone(overlay);
+  }
+
+  async deleteOverlay(sessionId, playerToken, overlayId) {
+    await this.init();
+    const viewer = this.resolveViewer(playerToken);
+    const session = this.state.sessions[sessionId];
+    if (!session) {
+      const err = new Error('Raum nicht gefunden.');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (!viewer || viewer.sessionId !== sessionId) {
+      const err = new Error('Ungültiges Spieler-Token.');
+      err.statusCode = 401;
+      throw err;
+    }
+    const idx = session.overlays.findIndex((o) => o.id === overlayId);
+    if (idx === -1) {
+      const err = new Error('Overlay nicht gefunden.');
+      err.statusCode = 404;
+      throw err;
+    }
+    session.overlays.splice(idx, 1);
+    session.updatedAt = Date.now();
+    await this.persist();
+    return { deleted: true, id: overlayId };
+  }
 }
