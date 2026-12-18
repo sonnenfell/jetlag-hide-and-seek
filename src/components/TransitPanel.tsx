@@ -190,6 +190,11 @@ export function TransitPanel({
         </div>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {stops.length === 0 && !loadingStops && (
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              Keine Live-Haltestellen vom externen Fahrplan-Feed empfangen — die theoretische Maximal-Reichweite lässt sich trotzdem unten berechnen.
+            </span>
+          )}
           {stops.slice(0, 8).map((s) => (
             <button
               key={s.id}

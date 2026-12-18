@@ -279,7 +279,7 @@ export function MapStage({
         </div>
 
         {/* Live Weather HUD */}
-        {showWeatherHud && (
+        {showWeatherHud && !(isGoogleMode && !googleConfig.apiKey) && (
           <div className="weather-hud-card" aria-label="Aktuelle Wetterdaten">
             {weather ? (
               <>

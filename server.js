@@ -19,6 +19,7 @@ const app = express();
 app.use(express.json({ limit: '512kb' }));
 
 const repo = new FileJsonSessionRepository({
+  inMemory: process.env.NODE_ENV === 'test',
   filePath: path.join(__dirname, 'data', 'jetlag-store.json'),
 });
 
@@ -52,7 +53,7 @@ function handleError(res, err) {
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
-    version: '0.1.0',
+    version: '1.0.0',
     hasGoogleMapsClientKey: Boolean(process.env.VITE_GOOGLE_MAPS_API_KEY),
     hasGoogleMapsServerKey: Boolean(process.env.GOOGLE_MAPS_API_KEY),
   });

@@ -1,6 +1,6 @@
 {
   "name": "jetlag-hide-and-seek",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Erweiterbare FOSS-first WebApp für Jet Lag: Hide & Seek mit Plugin-Kernel, Adapter-Pattern, Dual-Map, Wetter, Fahrplan-Reichweite, Draft-Modus und vorbereiteten Foto-Antworten.",
